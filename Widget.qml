@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Leagues.js" as Leagues
 import "Providers.js" as Providers
@@ -11,7 +12,7 @@ import "Model.js" as Model
 // first open is instant and the poll loop does not restart with it.
 BarWidget {
   id: root
-  moduleName: "meirdick.scores"
+  moduleName: "mdick.scores"
 
 
   Service {
@@ -113,7 +114,7 @@ BarWidget {
     // Urgent for a score that just landed and for a stuck fetch. Both are
     // "look here", and the bar only has the one colour for that.
     active: root.flashing || root.hasError
-    activeColor: root.bar ? root.bar.urgent : Color.urgent
+    activeColor: root.bar ? root.bar.urgent : Commons.Color.urgent
     // Idle and error states recede behind the rest of the bar; a live score
     // does not.
     dimmed: root.iconOnly && !root.flashing && !root.hasError
@@ -140,9 +141,9 @@ BarWidget {
       visible: root.barText === ""
       markSize: Style.space(13)
       foreground: root.hasError
-        ? (root.bar ? root.bar.urgent : Color.urgent)
-        : Qt.darker(root.bar ? root.bar.barForeground : Color.foreground, 1.5)
-      accent: Color.accent
+        ? (root.bar ? root.bar.urgent : Commons.Color.urgent)
+        : Qt.darker(root.bar ? root.bar.barForeground : Commons.Color.foreground, 1.5)
+      accent: Commons.Color.accent
       // Nothing followed is playing, so nothing is ticking.
       live: false
     }

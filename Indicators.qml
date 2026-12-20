@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The one place the three lifecycle states get their visual language, so a
 // game reads the same way in every surface that shows one.
@@ -16,11 +17,11 @@ Item {
   id: root
 
   property string token: "upcoming"
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   // Live is not an alarm. It gets the theme accent; `urgent` is kept for the
   // states that mean something is wrong — delayed, suspended, failing.
-  property color accent: Color.accent
-  property color urgent: Color.urgent
+  property color accent: Commons.Color.accent
+  property color urgent: Commons.Color.urgent
   property real size: 7
   // Motion is opt-out so a panel that is closed is not animating offscreen.
   property bool animate: true

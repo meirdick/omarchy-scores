@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // A team's badge. The real logo when it loads, and a coloured monogram when it
 // does not — which is not an edge case: soccer clubs outside the big leagues
@@ -10,7 +11,7 @@ Item {
   property string source: ""
   property string abbr: ""
   property color accent: "transparent"
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property real crestSize: 20
   property bool dimmed: false

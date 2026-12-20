@@ -47,7 +47,7 @@ Item {
     onLoadFailed: root.fileSettings = ({})
   }
 
-  readonly property string moduleId: "meirdick.scores"
+  readonly property string moduleId: "mdick.scores"
 
   // --- results -------------------------------------------------------------
   // league slug -> array of normalized Game. Kept per league so one league
@@ -328,7 +328,7 @@ Item {
     }
   }
 
-  readonly property string cacheDir: Quickshell.env("HOME") + "/.cache/omarchy/meirdick.scores"
+  readonly property string cacheDir: Quickshell.env("HOME") + "/.cache/omarchy/mdick.scores"
 
   // curl writes the ETag here and compares against it on the next request; a
   // 304 then comes back as an empty body, which costs nothing to receive.
@@ -991,7 +991,7 @@ Item {
     mkCache.running = true
   }
 
-  // Machine-readable state for `omarchy-shell meirdick.scores diagnose`. QML
+  // Machine-readable state for `omarchy-shell mdick.scores diagnose`. QML
   // load failures and bad settings are both silent on screen, so this is the
   // only practical way to see what the widget thinks is true.
   function diagnose() {

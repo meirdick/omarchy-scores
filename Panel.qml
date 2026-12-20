@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Leagues.js" as Leagues
 import "Providers.js" as Providers
@@ -10,8 +11,8 @@ import "Model.js" as Model
 
 Panel {
   id: root
-  moduleName: "meirdick.scores"
-  ipcTarget: "meirdick.scores"
+  moduleName: "mdick.scores"
+  ipcTarget: "mdick.scores"
   manageIpc: false
 
   property var anchorItem: null
@@ -22,15 +23,15 @@ Panel {
   readonly property var barIdentity: hostWidget || root
 
   // --- theme ---------------------------------------------------------------
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   // Live state reads as the theme accent throughout. Red is loud and this
   // widget is live most of the time it is visible; reserving it for genuine
   // problems keeps it meaningful when it does appear.
-  readonly property color accent: Color.accent
+  readonly property color accent: Commons.Color.accent
   readonly property color divider: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.09)
   // What club colours are drawn against, so their contrast can be judged.
-  readonly property color panelBackground: Color.popups.background
+  readonly property color panelBackground: Commons.Color.popups.background
   readonly property string panelBackgroundHex: {
     function hex(v) {
       var n = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16)
@@ -41,8 +42,8 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color fainter: Qt.darker(foreground, 2.1)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Color.accent) : "transparent"
-  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Color.accent) : "transparent"
+  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
 
   // --- navigation ----------------------------------------------------------
   // "" is today's card; everything else is a drill-down. One flat cursor over

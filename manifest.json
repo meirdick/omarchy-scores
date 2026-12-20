@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "meirdick.scores",
+  "id": "mdick.scores",
   "name": "Scores",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "author": "meirdick",
   "license": "MIT",
   "description": "Live sports scores in the Omarchy bar: follow teams across the US majors, college and world soccer, with a keyboard-driven scoreboard, standings and optional alerts.",

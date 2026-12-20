@@ -17,16 +17,19 @@ Built for Omarchy 4 (`shell/plugins`, `manifest.json`, `~/.config/omarchy/plugin
 
 ```bash
 omarchy plugin add https://github.com/meirdick/omarchy-scores.git
-omarchy plugin enable meirdick.scores
-omarchy bar move meirdick.scores --section right   # optional, to place it
+omarchy plugin enable mdick.scores
+omarchy bar move mdick.scores --section right   # optional, to place it
 ```
 
+Versions before 1.7.0 used the ID `meirdick.scores`. If you have that one, remove
+it first: `omarchy plugin remove meirdick.scores`. Then follow your teams again.
+
 Plugins land disabled so you can read the code first. Removal is
-`omarchy plugin remove meirdick.scores` — the plugin is a plain git checkout
+`omarchy plugin remove mdick.scores` — the plugin is a plain git checkout
 and installs nothing outside its own directory: no hooks, no sudo, no files
 elsewhere on the system. It writes exactly two things: its own entry in
 `~/.config/omarchy/shell.json` when you follow a team, and HTTP ETags under
-`~/.cache/omarchy/meirdick.scores/`.
+`~/.cache/omarchy/mdick.scores/`.
 
 ## Requirements
 
@@ -53,15 +56,15 @@ You can follow at two levels, and they are separate lists:
 #   x  unfollow it
 
 # From the shell
-omarchy-shell meirdick.scores follow mlb BOS
-omarchy-shell meirdick.scores unfollow mlb BOS
-omarchy-shell meirdick.scores followLeague eng.1
-omarchy-shell meirdick.scores unfollowLeague eng.1
-omarchy-shell meirdick.scores following        # what is followed, as JSON
+omarchy-shell mdick.scores follow mlb BOS
+omarchy-shell mdick.scores unfollow mlb BOS
+omarchy-shell mdick.scores followLeague eng.1
+omarchy-shell mdick.scores unfollowLeague eng.1
+omarchy-shell mdick.scores following        # what is followed, as JSON
 
 # By hand
-omarchy bar set meirdick.scores followedTeams "mlb:BOS, nfl:NYJ, eng.1:ARS"
-omarchy bar set meirdick.scores followedLeagues "nfl, eng.1"
+omarchy bar set mdick.scores followedTeams "mlb:BOS, nfl:NYJ, eng.1:ARS"
+omarchy bar set mdick.scores followedLeagues "nfl, eng.1"
 ```
 
 ### Following a league is not the same as following all its teams
@@ -188,11 +191,11 @@ above a 69-55 one.
 All off. Turn on only what you want:
 
 ```bash
-omarchy bar set meirdick.scores notifyFinal true --json     # quietest useful setting
-omarchy bar set meirdick.scores notifyScore true --json     # every score, both teams
-omarchy bar set meirdick.scores notifyStart true --json
-omarchy bar set meirdick.scores notifyClose true --json     # close game, late
-omarchy bar set meirdick.scores notifyLeagues true --json   # leagues too, not only your teams
+omarchy bar set mdick.scores notifyFinal true --json     # quietest useful setting
+omarchy bar set mdick.scores notifyScore true --json     # every score, both teams
+omarchy bar set mdick.scores notifyStart true --json
+omarchy bar set mdick.scores notifyClose true --json     # close game, late
+omarchy bar set mdick.scores notifyLeagues true --json   # leagues too, not only your teams
 ```
 
 Alerts cover your followed **teams**. Followed leagues are silent unless
@@ -243,7 +246,7 @@ is assumed to be soccer, which is the only family using that form. ESPN
 publishes over 200 soccer competitions alone.
 
 ```bash
-omarchy bar set meirdick.scores followedLeagues "mlb, eng.1, ned.1, rugby/270557"
+omarchy bar set mdick.scores followedLeagues "mlb, eng.1, ned.1, rugby/270557"
 ```
 
 ## Endurance racing
@@ -253,7 +256,7 @@ where Le Mans lives — the European Le Mans Series, and IMSA. Follow them like
 any other league:
 
 ```bash
-omarchy-shell meirdick.scores followLeague wec
+omarchy-shell mdick.scores followLeague wec
 ```
 
 **These are results, not live timing, and that is deliberate.** No free JSON
@@ -275,8 +278,8 @@ alongside the podium — because 32nd overall is still the result you opened the
 panel for:
 
 ```bash
-omarchy-shell meirdick.scores followLeague lemans
-omarchy-shell meirdick.scores follow lemans 24
+omarchy-shell mdick.scores followLeague lemans
+omarchy-shell mdick.scores follow lemans 24
 ```
 
 A followed entry is named by its number and its driver rather than its team,
@@ -291,7 +294,7 @@ same `PHPSESSID` comes back for everyone — so which event a page describes is
 global state that any other visitor can change, and asking for a past round can
 return somebody else's race. The classification CSV it points at, though, is a
 static file: byte-identical on every request and unaffected by that state. So
-what discovery finds is written to `~/.cache/omarchy/meirdick.scores/endurance.json`
+what discovery finds is written to `~/.cache/omarchy/mdick.scores/endurance.json`
 and used directly from then on, and a page describing the wrong event is
 rejected rather than displayed.
 
@@ -329,7 +332,7 @@ Two fallbacks are implemented, both first-party and both keyless:
 They exist so a break in one source is a config change rather than a rewrite:
 
 ```bash
-omarchy bar set meirdick.scores providerChain '{"mlb":["mlb","espn"],"nhl":["nhl","espn"]}' --json
+omarchy bar set mdick.scores providerChain '{"mlb":["mlb","espn"],"nhl":["nhl","espn"]}' --json
 ```
 
 If a league's first provider fails, the next one is tried before anything is
@@ -359,7 +362,7 @@ Requests always send `--compressed`: it takes the MLB scoreboard from 214 KB to
 
 ## Settings
 
-Set with `omarchy bar set meirdick.scores <key> <value>`, or by hand in the
+Set with `omarchy bar set mdick.scores <key> <value>`, or by hand in the
 widget's entry in `~/.config/omarchy/shell.json`. Omarchy parses the manifest's
 `schema` into its widget registry but ships no settings UI that renders it yet,
 so those two are the way in for now. Booleans and JSON need `--json`; plain
@@ -389,14 +392,14 @@ strings must not have it.
 ## IPC
 
 ```bash
-omarchy-shell meirdick.scores toggle
-omarchy-shell meirdick.scores refresh
-omarchy-shell meirdick.scores follow mlb BOS
-omarchy-shell meirdick.scores followLeague eng.1
-omarchy-shell meirdick.scores following               # teams and leagues, as JSON
-omarchy-shell meirdick.scores route standings:nfl    # "", leagues, league:mlb, standings:nfl, search
-omarchy-shell meirdick.scores diagnose               # JSON: what the widget believes
-omarchy-shell meirdick.scores state                  # JSON: route, cursor, focus
+omarchy-shell mdick.scores toggle
+omarchy-shell mdick.scores refresh
+omarchy-shell mdick.scores follow mlb BOS
+omarchy-shell mdick.scores followLeague eng.1
+omarchy-shell mdick.scores following               # teams and leagues, as JSON
+omarchy-shell mdick.scores route standings:nfl    # "", leagues, league:mlb, standings:nfl, search
+omarchy-shell mdick.scores diagnose               # JSON: what the widget believes
+omarchy-shell mdick.scores state                  # JSON: route, cursor, focus
 ```
 
 `route` is bindable, so `standings:nfl` or `league:eng.1` can have its own

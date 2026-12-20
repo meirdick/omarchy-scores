@@ -212,21 +212,21 @@ var CONFIG = JSON.stringify({
     left: [{ id: "omarchy.workspaces" }],
     center: [{ id: "omarchy.clock", format: "HH:mm" }],
     right: [{ id: "omarchy.tray" },
-            { id: "meirdick.scores", followedTeams: "mlb:TB, mlb:BOS", livePollSec: 15 },
+            { id: "mdick.scores", followedTeams: "mlb:TB, mlb:BOS", livePollSec: 15 },
             { id: "omarchy.power" }]
   } }
 })
-var entry = M.widgetSettingsFrom(CONFIG, "meirdick.scores")
+var entry = M.widgetSettingsFrom(CONFIG, "mdick.scores")
 console.log("  entry:", JSON.stringify(entry))
-check("finds our entry", entry && entry.id === "meirdick.scores")
+check("finds our entry", entry && entry.id === "mdick.scores")
 eq("reads a setting off it", entry.livePollSec, 15)
 eq("spaced list still parses to two", M.normalizeFollows(entry.followedTeams).length, 2)
 eq("a widget that is not listed yields no keys", Object.keys(M.widgetSettingsFrom(CONFIG, "someone.else")).length, 0)
 // null, not {} — the difference between "not there" and "cannot read it yet",
 // which is what stops a mid-save read from wiping the followed list.
-check("half-written JSON returns null", M.widgetSettingsFrom('{"bar":{"lay', "meirdick.scores") === null)
-check("empty returns null", M.widgetSettingsFrom("", "meirdick.scores") === null)
-eq("a config with no bar yields no keys", Object.keys(M.widgetSettingsFrom('{"version":1}', "meirdick.scores")).length, 0)
+check("half-written JSON returns null", M.widgetSettingsFrom('{"bar":{"lay', "mdick.scores") === null)
+check("empty returns null", M.widgetSettingsFrom("", "mdick.scores") === null)
+eq("a config with no bar yields no keys", Object.keys(M.widgetSettingsFrom('{"version":1}', "mdick.scores")).length, 0)
 
 console.log("\n=== a team follow does not drag in its league ===")
 var oneTeam = M.buildRows({ route: "", games: mlb, follows: ["mlb:" + liveHome], followedLeagues: [], now: now })

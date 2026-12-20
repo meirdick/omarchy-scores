@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // The plugin's mark: a pitch seen from above — touchline, halfway line, centre
 // circle. Drawn rather than set in a Nerd Font, because the shell's font family
@@ -12,8 +13,8 @@ import qs.Commons
 Item {
   id: root
 
-  property color foreground: Color.foreground
-  property color accent: Color.accent
+  property color foreground: Commons.Color.foreground
+  property color accent: Commons.Color.accent
   property real markSize: Style.font.display
   // The centre spot fills and breathes while something is in progress.
   property bool live: false
