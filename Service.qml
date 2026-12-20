@@ -246,6 +246,62 @@ Item {
 
   function isToday() { return root.dateOffset === 0 }
 
+  function scriptPath(name) {
+    return decodeURIComponent(String(Qt.resolvedUrl(name)).replace(/^file:\/\//, ""))
+  }
+
+  // ------------------------------------------------------------- crests
+
+  // Remote address -> local file. Crests are fetched by crest.sh, a few at a
+  // time, and the image loader only ever sees the local copy.
+  property var crests: ({})
+  property var _crestAsked: ({})
+  property var _crestQueue: []
+
+  function requestCrest(url) {
+    if (url === "" || root._crestAsked[url]) return
+    root._crestAsked[url] = true
+    root._crestQueue.push(url)
+    drainCrests()
+  }
+
+  function drainCrests() {
+    var slots = [crest0, crest1, crest2]
+    for (var i = 0; i < slots.length && root._crestQueue.length > 0; i++) {
+      if (slots[i].url !== "") continue
+      var url = root._crestQueue.shift()
+      var name = etagPathFor(url).split("/").pop().replace(/\.etag$/, "")
+      var type = /\.svg($|\?)/i.test(url) ? ".svg" : ".png"
+      slots[i].url = url
+      slots[i].command = ["bash", root.scriptPath("crest.sh"), url, root.cacheDir + "/crests/" + name + type]
+      slots[i].running = true
+    }
+  }
+
+  component CrestRequest: Process {
+    id: crestReq
+    property string url: ""
+    stdout: StdioCollector { id: crestOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      var path = String(crestOut.text || "").trim()
+      var url = crestReq.url
+      Qt.callLater(function() {
+        if (exitCode === 0 && path !== "") {
+          var next = {}
+          for (var key in root.crests) next[key] = root.crests[key]
+          next[url] = "file://" + path.split("/").map(encodeURIComponent).join("/")
+          root.crests = next
+        }
+        crestReq.url = ""
+        root.drainCrests()
+      })
+    }
+  }
+
+  CrestRequest { id: crest0 }
+  CrestRequest { id: crest1 }
+  CrestRequest { id: crest2 }
+
   // ------------------------------------------------------------- fetch pool
 
   // A small fixed pool rather than one process per league: following a dozen
@@ -277,7 +333,7 @@ Item {
       // requests. --proto/--proto-redir: https only, before and after a
       // redirect. --max-filesize: the whole body is held in memory inside the
       // shell, and the largest real response is well under 1 MB.
-      var command = ["curl", "-fsSL", "-g", "--compressed", "--max-time", "12",
+      var command = ["bash", root.scriptPath("fetch.sh"), "-fsSL", "-g", "--compressed", "--max-time", "12",
                      "--proto", "=https", "--proto-redir", "=https",
                      "--max-filesize", "8M"]
       if (etagPath !== "") {

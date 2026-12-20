@@ -1021,6 +1021,7 @@ Panel {
                 : (gameRow.winner !== "" ? lost : (gameRow.leader !== "" && !ahead))
 
               TeamCrest {
+                loader: root.service
                 id: crest
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
@@ -1209,6 +1210,7 @@ Panel {
         implicitHeight: Math.max(leagueCrest.height, leagueLabel.implicitHeight)
 
         TeamCrest {
+          loader: root.service
           id: leagueCrest
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
@@ -1479,6 +1481,7 @@ Panel {
           font.pixelSize: Style.font.caption
         }
         TeamCrest {
+          loader: root.service
           id: standingCrest
           anchors.left: parent.left
           anchors.leftMargin: Style.space(24)

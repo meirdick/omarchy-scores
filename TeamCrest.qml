@@ -10,6 +10,8 @@ Item {
   id: root
 
   property string source: ""
+  // The Service, which fetches the logo to a local file.
+  property var loader: null
   property string abbr: ""
   property color accent: "transparent"
   property color foreground: Commons.Color.foreground
@@ -25,7 +27,7 @@ Item {
 
   Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-  readonly property bool usable: safeSource !== "" && logo.status === Image.Ready
+  readonly property bool usable: localSource !== "" && logo.status === Image.Ready
 
   // The monogram. Sits underneath so there is never a frame with nothing in
   // the slot while the logo is still in flight.
@@ -53,14 +55,19 @@ Item {
     }
   }
 
-  // The address comes from a feed. Only https logos on the known CDNs load;
-  // anything else falls back to the monogram. See Urls.js.
+  // The address comes from a feed. Only https logos on the known CDNs are
+  // fetched, and only the fetched file is loaded. See Urls.js and crest.sh.
   readonly property string safeSource: Urls.safeImageUrl(root.source)
+  readonly property string localSource: loader && safeSource !== "" ? (loader.crests[safeSource] || "") : ""
+  function fetch() { if (loader) loader.requestCrest(safeSource) }
+  onSafeSourceChanged: fetch()
+  onLoaderChanged: fetch()
+  Component.onCompleted: fetch()
 
   Image {
     id: logo
     anchors.fill: parent
-    source: root.safeSource
+    source: root.localSource
     // ESPN only publishes the 500px mark, so downscale on decode rather than
     // holding a 500px texture per team for a 20px slot.
     sourceSize.width: Math.round(root.crestSize * 2)
