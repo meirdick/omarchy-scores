@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "Urls.js" as Urls
 
 // A team's badge. The real logo when it loads, and a coloured monogram when it
 // does not — which is not an edge case: soccer clubs outside the big leagues
@@ -24,7 +25,7 @@ Item {
 
   Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-  readonly property bool usable: source !== "" && logo.status === Image.Ready
+  readonly property bool usable: safeSource !== "" && logo.status === Image.Ready
 
   // The monogram. Sits underneath so there is never a frame with nothing in
   // the slot while the logo is still in flight.
@@ -41,6 +42,7 @@ Item {
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.28)
 
     Text {
+      textFormat: Text.PlainText
       anchors.centerIn: parent
       // Two characters is all that fits legibly in a 20px circle.
       text: String(root.abbr).slice(0, 2)
@@ -51,10 +53,14 @@ Item {
     }
   }
 
+  // The address comes from a feed. Only https logos on the known CDNs load;
+  // anything else falls back to the monogram. See Urls.js.
+  readonly property string safeSource: Urls.safeImageUrl(root.source)
+
   Image {
     id: logo
     anchors.fill: parent
-    source: root.source
+    source: root.safeSource
     // ESPN only publishes the 500px mark, so downscale on decode rather than
     // holding a 500px texture per team for a 20px slot.
     sourceSize.width: Math.round(root.crestSize * 2)

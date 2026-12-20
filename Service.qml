@@ -6,6 +6,7 @@ import "Leagues.js" as Leagues
 import "Providers.js" as Providers
 import "Endurance.js" as Endurance
 import "Model.js" as Model
+import "Urls.js" as Urls
 
 // Everything stateful: which leagues to poll, the fetch pool, the adaptive
 // scheduler, the diff that drives notifications. The widget and the panel read
@@ -259,7 +260,7 @@ Item {
     stdout: StdioCollector { id: reqOut; waitForEnd: true }
     stderr: StdioCollector { id: reqErr; waitForEnd: true }
 
-    function send(url, etagPath, onDone) {
+    function send(url, etagPath, compareEtag, onDone) {
       if (req.busy) return false
       req.busy = true
       req.handler = onDone
@@ -270,12 +271,21 @@ Item {
       // No -A/--user-agent anywhere, deliberately: site.api.espn.com 403s
       // browser-shaped User-Agents and 200s curl's own. Setting one to "look
       // like a browser" is the classic way to break this plugin.
-      var command = ["curl", "-fsSL", "--compressed", "--max-time", "12"]
+      //
+      // -g: no URL globbing. A link scraped from a results page is part of the
+      // URL, and "[1-100000]" in it would otherwise be a hundred thousand
+      // requests. --proto/--proto-redir: https only, before and after a
+      // redirect. --max-filesize: the whole body is held in memory inside the
+      // shell, and the largest real response is well under 1 MB.
+      var command = ["curl", "-fsSL", "-g", "--compressed", "--max-time", "12",
+                     "--proto", "=https", "--proto-redir", "=https",
+                     "--max-filesize", "8M"]
       if (etagPath !== "") {
-        command.push("--etag-compare", etagPath)
+        // Saved always, compared only when there is something to keep on a 304.
+        if (compareEtag) command.push("--etag-compare", etagPath)
         command.push("--etag-save", etagPath)
       }
-      command.push(url)
+      command.push("--", url)
       req.command = command
       req.lastCommand = command.join(" ")
       req.running = true
@@ -317,6 +327,10 @@ Item {
     drainQueue()
   }
 
+  function dropRefreshJobs() {
+    root.queue = root.queue.filter(function(job) { return job.refresh !== true })
+  }
+
   function drainQueue() {
     if (root.queue.length === 0) return
     for (var i = 0; i < root.pool.length && root.queue.length > 0; i++) {
@@ -324,7 +338,7 @@ Item {
       var next = root.queue.slice()
       var job = next.shift()
       root.queue = next
-      root.pool[i].send(job.url, job.etagPath, job.done)
+      root.pool[i].send(job.url, job.etagPath, job.compareEtag === true, job.done)
     }
   }
 
@@ -355,6 +369,13 @@ Item {
 
   property int _pending: 0
 
+  // Which refresh cycle a scoreboard request belongs to. Paging the panel to
+  // another day, or the watchdog giving up, starts a new cycle while requests
+  // from the old one are still in flight. Their answers are then for the wrong
+  // day, and counting them would end the new cycle early, so a callback whose
+  // cycle is over does nothing.
+  property int fetchGeneration: 0
+
   function refresh() {
     if (root.refreshing) return
     var leagues = root.polledLeagues
@@ -381,183 +402,16 @@ Item {
 
   function fetchLeague(league, date, forBrowse) {
     var chain = Leagues.providersFor(league, root.providerChain)
-    fetchLeagueVia(league, date, chain, 0, forBrowse === true)
+    fetchLeagueVia(league, date, chain, 0, forBrowse === true, root.fetchGeneration)
   }
 
-  // Walk the provider chain: if the first provider fails, fall through to the
-  // next rather than leaving the league blank. Only the last failure is
-  // reported, because an ESPN hiccup that statsapi covered is not news.
-  // Sports car racing takes two hops: the results index names the current
-  // event and its sessions, and the classification itself is a separate CSV.
-  // Everything else is one request, so this sits beside the normal path rather
-  // than complicating it.
-  // Resolved season/event per pinned league, and when each league was last
-  // fetched. Both exist because of how the results site behaves — see below.
-  property var enduranceEvent: ({})
+  // Sports car racing takes two hops: the results index names the sessions,
+  // and the classification itself is a separate CSV. Everything else is one
+  // request, so this sits beside the normal path rather than complicating it.
+  //
+  // When each endurance league was last fetched; see fetchEndurance.
   property var enduranceFetchedMs: ({})
 
-  // Discovery on the results site is unreliable — the event a page describes
-  // is shared server-side state that any visitor can change, so asking for a
-  // past round returns whatever somebody else selected. The classification CSV
-  // it eventually points at, though, is a static file: stable, byte-identical
-  // on every request, unaffected by that state.
-  //
-  // So discovery only has to succeed once. What it finds is written here and
-  // used directly from then on, which turns a flaky navigation into a one-off.
-  readonly property string enduranceCachePath: root.cacheDir + "/endurance.json"
-  property var enduranceResolved: ({})
-
-  FileView {
-    id: enduranceCache
-    path: root.enduranceCachePath
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      try {
-        var parsed = JSON.parse(text())
-        if (parsed && typeof parsed === "object") root.enduranceResolved = parsed
-      } catch (e) {
-        // A truncated write. The next discovery replaces it.
-      }
-    }
-  }
-
-  function rememberEnduranceUrl(league, session) {
-    var next = {}
-    for (var key in root.enduranceResolved) next[key] = root.enduranceResolved[key]
-    next[league] = {
-      url: Endurance.classificationUrl(league, session),
-      event: session.event,
-      session: session.session,
-      hour: session.hour,
-      stamp: session.stamp
-    }
-    root.enduranceResolved = next
-    enduranceCache.setText(JSON.stringify(next, null, 2))
-  }
-
-  function fetchEndurance(league, forBrowse) {
-    // Results, not live timing — so this is fetched on the slow cadence and
-    // only ever for today's set. Browsing to another day cannot change a
-    // finished classification.
-    if (forBrowse) { finishLeague(); return }
-
-    // A finished classification does not change. Re-reading it every poll adds
-    // nothing and, on this site, actively causes harm — see the session note
-    // below. Half an hour is plenty to notice a new race.
-    var lastFetch = root.enduranceFetchedMs[league] || 0
-    if (root.gamesByLeague[league] !== undefined && (Date.now() - lastFetch) < 1800000) {
-      finishLeague()
-      return
-    }
-
-    // The results site keeps the selected event in a PHP session that is
-    // shared by every client — the same PHPSESSID comes back for everyone — so
-    // "which event does index.php describe" is global server state that any
-    // request can change. Asking for the landing page and then the event page
-    // therefore races: another request in between re-points the session, and
-    // the event page answers with somebody else's race.
-    //
-    // So the landing page is read exactly once, to learn which season and
-    // event folder this championship wants, and after that only the explicit
-    // event URL is ever requested.
-    // Already discovered: go straight to the file, skipping the navigation
-    // that cannot be trusted.
-    var known = root.enduranceResolved[league]
-    if (known && known.url) {
-      fetchClassification(league, {
-        href: "", event: known.event, session: known.session,
-        hour: known.hour, stamp: known.stamp, path: "", file: ""
-      }, known.url)
-      return
-    }
-
-    var resolved = root.enduranceEvent[league]
-    if (Endurance.isPinned(league) && resolved) {
-      fetchEnduranceEvent(league, resolved.season, resolved.event)
-      return
-    }
-
-    enqueue({
-      url: Endurance.indexUrl(league),
-      // No ETag on any endurance request: the results site serves whichever
-      // event was selected last for this client, so the same URL does not mean
-      // the same content and a 304 can hand back the wrong race.
-      etagPath: "",
-      done: function(exitCode, body, error) {
-        if (exitCode !== 0) {
-          root.lastError = Leagues.displayName(league) + ": " + (error || "curl exited " + exitCode)
-          finishLeague()
-          return
-        }
-        // A 304: the index has not changed, so neither has the session it
-        // points at. Keep what we have.
-        if (String(body).trim() === "" && root.gamesByLeague[league] !== undefined) {
-          finishLeague()
-          return
-        }
-
-        // A pinned championship — Le Mans — wants one specific round rather
-        // than whatever is current, so the season and event selectors on the
-        // landing page decide which event page to ask for next.
-        if (Endurance.isPinned(league)) {
-          var selectors = Endurance.parseSelectors(body)
-          var season = Endurance.currentSeason(selectors)
-          var wanted = Endurance.chooseEvent(league, selectors)
-          traceEndurance(league, {
-            pinned: true,
-            seasonsSeen: selectors.seasons.length,
-            eventsSeen: selectors.events.length,
-            chose: wanted ? wanted.value : "none"
-          })
-          if (!season || !wanted) {
-            root.lastError = Leagues.displayName(league) + ": event not in the archive"
-            finishLeague()
-            return
-          }
-          var remembered = {}
-          for (var key in root.enduranceEvent) remembered[key] = root.enduranceEvent[key]
-          remembered[league] = { season: season.value, event: wanted.value }
-          root.enduranceEvent = remembered
-
-          fetchEnduranceEvent(league, season.value, wanted.value)
-          return
-        }
-
-        fetchClassification(league, Endurance.pickLatest(Endurance.parseIndex(body, league)))
-      }
-    })
-  }
-
-  // One specific event of one specific season, then its classification.
-  function fetchEnduranceEvent(league, season, event) {
-    traceEndurance(league, { season: season, event_requested: event,
-                             eventUrl: Endurance.eventIndexUrl(league, season, event) })
-    enqueue({
-      url: Endurance.eventIndexUrl(league, season, event),
-      etagPath: "",
-      done: function(exitCode, body, error) {
-        if (exitCode !== 0) {
-          root.lastError = Leagues.displayName(league) + ": " + (error || "curl exited " + exitCode)
-          finishLeague()
-          return
-        }
-        var picked = Endurance.pickLatest(Endurance.parseIndex(body, league), event)
-        if (!picked) {
-          // The shared session was re-pointed by another request between ours
-          // going out and coming back. Say nothing rather than show the wrong
-          // race under this name; the next refresh will try again.
-          root.lastError = Leagues.displayName(league) + ": results page returned another event"
-          finishLeague()
-          return
-        }
-        fetchClassification(league, picked)
-      }
-    })
-  }
-
-  // The last hop: one classification CSV into one normalized event.
   // What each endurance league resolved to, for diagnose(). A wrong event is
   // otherwise indistinguishable from a right one until you read the panel.
   property var enduranceTrace: ({})
@@ -573,22 +427,52 @@ Item {
     root.enduranceTrace = next
   }
 
-  function fetchClassification(league, session, knownUrl) {
-    traceEndurance(league, session
-      ? { event: session.event, session: session.session, hour: session.hour,
-          url: Endurance.classificationUrl(league, session) }
-      : { event: "none" })
-    if (!session) {
-      root.lastError = Leagues.displayName(league) + ": no classification published"
+  function fetchEndurance(league, forBrowse, gen) {
+    // Results, not live timing — so this is fetched on the slow cadence and
+    // only ever for today's set. Browsing to another day cannot change a
+    // finished classification.
+    if (forBrowse) { finishLeague(); return }
+
+    // A finished classification does not change. Half an hour is plenty to
+    // notice a new session.
+    var lastFetch = root.enduranceFetchedMs[league] || 0
+    if (root.gamesByLeague[league] !== undefined && (Date.now() - lastFetch) < 1800000) {
       finishLeague()
       return
     }
 
-    var csvUrl = knownUrl ? knownUrl : Endurance.classificationUrl(league, session)
-    if (csvUrl === "") { finishLeague(); return }
-    // Only a freshly discovered session is worth writing down; replaying a
-    // cached one would rewrite the same file every half hour.
-    if (!knownUrl) rememberEnduranceUrl(league, session)
+    // The index is read every time rather than remembered: a remembered
+    // classification URL pinned the league to the first session ever found,
+    // so a new race never replaced it.
+    enqueue({
+      url: Endurance.indexUrl(league),
+      // No ETag on any endurance request: a 304 is an empty body, and the
+      // index is small and fetched at most every half hour.
+      etagPath: "",
+      refresh: true,
+      done: function(exitCode, body, error) {
+        if (gen !== root.fetchGeneration) return
+        if (exitCode !== 0) {
+          root.lastError = Leagues.displayName(league) + ": " + (error || "curl exited " + exitCode)
+          finishLeague()
+          return
+        }
+        fetchClassification(league, Endurance.pickLatest(Endurance.parseIndex(body, league)), gen)
+      }
+    })
+  }
+
+  // The last hop: one classification CSV into one normalized event.
+  function fetchClassification(league, session, gen) {
+    var csvUrl = session ? Endurance.classificationUrl(league, session) : ""
+    traceEndurance(league, session
+      ? { event: session.event, session: session.session, hour: session.hour, url: csvUrl }
+      : { event: "none" })
+    if (csvUrl === "") {
+      root.lastError = Leagues.displayName(league) + ": no classification published"
+      finishLeague()
+      return
+    }
 
     // Car numbers followed in this championship, so the entry you care about
     // is shown wherever it finished rather than only the podium.
@@ -601,21 +485,26 @@ Item {
     enqueue({
       url: csvUrl,
       etagPath: "",
+      refresh: true,
       done: function(csvExit, csvBody, csvError) {
+        if (gen !== root.fetchGeneration) return
         if (csvExit !== 0) {
           root.lastError = Leagues.displayName(league) + ": " + (csvError || "curl exited " + csvExit)
           finishLeague()
           return
         }
-        if (String(csvBody).trim() === "" && root.gamesByLeague[league] !== undefined) {
+        // The results host answers a missing file with a 200 HTML page. That
+        // is an error, not a race with nobody in it.
+        if (!Endurance.looksLikeClassification(csvBody)) {
+          root.lastError = Leagues.displayName(league) + ": classification unreadable"
           finishLeague()
           return
         }
 
         var rows = Endurance.parseClassification(csvBody)
+        var game = Endurance.toGame(league, session, rows, Date.now(), wantedNumbers)
         // This league is healthy now; do not keep showing why it once was not.
         root.lastError = ""
-        var game = Endurance.toGame(league, session, rows, Date.now(), wantedNumbers)
         var stamped = {}
         for (var f in root.enduranceFetchedMs) stamped[f] = root.enduranceFetchedMs[f]
         stamped[league] = Date.now()
@@ -629,8 +518,11 @@ Item {
     })
   }
 
-  function fetchLeagueVia(league, date, chain, index, forBrowse) {
-    if (chain.length > 0 && chain[0] === "endurance") { fetchEndurance(league, forBrowse); return }
+  // Walk the provider chain: if the first provider fails, fall through to the
+  // next rather than leaving the league blank. Only the last failure is
+  // reported, because an ESPN hiccup that statsapi covered is not news.
+  function fetchLeagueVia(league, date, chain, index, forBrowse, gen) {
+    if (chain.length > 0 && chain[0] === "endurance") { fetchEndurance(league, forBrowse, gen); return }
     if (index >= chain.length) {
       root.lastError = Leagues.displayName(league) + ": no provider available"
       finishLeague()
@@ -639,16 +531,22 @@ Item {
     var providerName = chain[index]
     var provider = Providers.get(providerName)
     var url = provider ? provider.scoreboardUrl(league, date, providerName === "espn" && root.espnHost !== "" ? root.espnHost : undefined) : ""
-    if (url === "") { fetchLeagueVia(league, date, chain, index + 1, forBrowse); return }
+    if (url === "") { fetchLeagueVia(league, date, chain, index + 1, forBrowse, gen); return }
 
     // The ETag is per league, per provider and per date — sharing one across
-    // dates would serve yesterday's card as "unchanged".
+    // dates would serve yesterday's card as "unchanged". It is only compared
+    // when this league already has data to keep; see Model.conditionalEtag.
+    var etagPath = root.etagPathFor(url)
     enqueue({
       url: url,
-      etagPath: root.etagPathFor(url),
+      etagPath: etagPath,
+      compareEtag: Model.conditionalEtag(forBrowse ? root.browseByLeague : root.gamesByLeague,
+                                         league, etagPath) !== "",
+      refresh: true,
       done: function(exitCode, body, error) {
+        if (gen !== root.fetchGeneration) return
         if (exitCode !== 0) {
-          if (index + 1 < chain.length) { fetchLeagueVia(league, date, chain, index + 1, forBrowse); return }
+          if (index + 1 < chain.length) { fetchLeagueVia(league, date, chain, index + 1, forBrowse, gen); return }
           root.lastError = Leagues.displayName(league) + ": " + (error || "curl exited " + exitCode)
           finishLeague()
           return
@@ -665,7 +563,7 @@ Item {
         var parsed = provider.parseScoreboard(body, league, Date.now())
         if (parsed.ok) root.lastError = ""
         if (!parsed.ok) {
-          if (index + 1 < chain.length) { fetchLeagueVia(league, date, chain, index + 1, forBrowse); return }
+          if (index + 1 < chain.length) { fetchLeagueVia(league, date, chain, index + 1, forBrowse, gen); return }
           root.lastError = Leagues.displayName(league) + ": " + parsed.error
           finishLeague()
           return
@@ -755,8 +653,7 @@ Item {
   }
 
   function notify(title, body) {
-    Quickshell.execDetached(["omarchy-notification-send", "-g", "󰿈",
-                             String(title), String(body || "")])
+    Quickshell.execDetached(Model.notificationArgv("󰿈", title, body))
   }
 
   // ------------------------------------------------------------- on demand
@@ -811,14 +708,20 @@ Item {
       root.teamsLoaded = marked
       root.teamsLoading = true
 
+      // No ETag: this runs once per league per session, so after a restart a
+      // 304 would be an empty body with no list to keep, and search would stay
+      // empty for that league.
       enqueue({
-        url: url, etagPath: root.etagPathFor(url),
+        url: url, etagPath: "",
         done: (function(slug) {
           return function(exitCode, body) {
             root.teamsLoading = false
-            if (exitCode !== 0) return
-            var parsed = Providers.espn.parseTeams(body, slug)
-            if (parsed.length === 0) return
+            var parsed = exitCode === 0 ? Providers.espn.parseTeams(body, slug) : []
+            if (parsed.length === 0) {
+              // Let the next search try this league again.
+              root.forgetTeams(slug)
+              return
+            }
             var merged = root.teams.slice()
             for (var t = 0; t < parsed.length; t++) merged.push(parsed[t])
             root.teams = merged
@@ -826,6 +729,13 @@ Item {
         })(league)
       })
     }
+  }
+
+  function forgetTeams(slug) {
+    if (!root.teamsLoaded[slug]) return
+    var next = {}
+    for (var key in root.teamsLoaded) if (key !== slug) next[key] = root.teamsLoaded[key]
+    root.teamsLoaded = next
   }
 
   // Searching should reach every league that can be browsed, not only the ones
@@ -853,9 +763,38 @@ Item {
     if (key === "followedTeams") root.pendingTeams = value
     else if (key === "followedLeagues") root.pendingLeagues = value
     pendingGuard.restart()
-    // No --json: these are plain comma-separated strings, and --json makes
-    // omarchy-bar try to parse "mlb:TB" as JSON and write nothing at all.
-    Quickshell.execDetached(["omarchy", "bar", "set", root.moduleId, key, value])
+    // One write at a time. `omarchy bar set` reads shell.json, edits it and
+    // moves a new copy into place, with no lock. Two running at once both read
+    // the old file, and whichever finishes last wins: following a team and a
+    // league in quick succession could lose one of them. Only the newest value
+    // per key is kept while waiting, since each write carries the whole list.
+    var next = {}
+    for (var k in root.writesWaiting) next[k] = root.writesWaiting[k]
+    next[key] = String(value)
+    root.writesWaiting = next
+    root.flushWrites()
+  }
+
+  property var writesWaiting: ({})
+
+  function flushWrites() {
+    if (settingWriter.running) return
+    for (var key in root.writesWaiting) {
+      var value = root.writesWaiting[key]
+      var rest = {}
+      for (var k in root.writesWaiting) if (k !== key) rest[k] = root.writesWaiting[k]
+      root.writesWaiting = rest
+      // No --json: these are plain comma-separated strings, and --json makes
+      // omarchy-bar try to parse "mlb:TB" as JSON and write nothing at all.
+      settingWriter.command = ["omarchy", "bar", "set", root.moduleId, key, value]
+      settingWriter.running = true
+      return
+    }
+  }
+
+  Process {
+    id: settingWriter
+    onExited: Qt.callLater(root.flushWrites)
   }
 
   function followTeam(league, abbr) {
@@ -913,9 +852,15 @@ Item {
     onTriggered: root.actionStatus = ""
   }
 
+  // The URL comes from a feed and goes to the browser's argv, so only an
+  // https link on a known sports host is opened. See Urls.js.
   function openUrl(url) {
-    if (!url) return
-    Quickshell.execDetached(["omarchy-launch-browser", String(url)])
+    var safe = Urls.safePageUrl(url)
+    if (safe === "") {
+      if (url) flashStatus("Link not opened: unexpected address")
+      return
+    }
+    Quickshell.execDetached(["omarchy-launch-browser", safe])
   }
 
   function setDateOffset(days) {
@@ -927,6 +872,8 @@ Item {
     root.browseByLeague = ({})
     root.browseGames = []
     root.loading = days !== 0
+    root.fetchGeneration = root.fetchGeneration + 1
+    root.dropRefreshJobs()
     root.refreshing = false
     root._pending = 0
     Qt.callLater(root.refresh)
@@ -969,12 +916,16 @@ Item {
     repeat: true
     running: root.refreshing
     onTriggered: {
+      root.fetchGeneration = root.fetchGeneration + 1
       for (var i = 0; i < root.pool.length; i++) {
         if (!root.pool[i].busy) continue
         root.pool[i].running = false
         root.pool[i].busy = false
       }
-      root.queue = []
+      // Only scoreboard jobs are dropped. A queued team list or standings
+      // request is still wanted, and dropping it left that league's search
+      // empty for the rest of the session.
+      root.dropRefreshJobs()
       root._pending = 0
       root.refreshing = false
       root.loading = false
@@ -1024,7 +975,6 @@ Item {
       lastRefreshMs: root.lastRefreshMs,
       lastError: root.lastError,
       endurance: root.enduranceTrace,
-      enduranceResolved: root.enduranceResolved,
       primed: root.primed,
       notifications: {
         start: root.notifyStart, score: root.notifyScore,

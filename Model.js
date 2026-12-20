@@ -466,6 +466,33 @@ function notificationFor(event, nowMs, formatTime) {
 
 function nonEmpty(value) { return String(value || "") !== "" }
 
+// The argv for omarchy-notification-send. Both strings carry feed data, such
+// as a team abbreviation, so neither may be read as an option:
+//   - the body goes through --body-text, which takes it as plain text: no
+//     markup, and no links or codes picked out of it;
+//   - the headline is the first positional, and the sender keeps parsing
+//     options until it meets one it does not know, so a headline such as
+//     "--icon=x score" would be eaten. A leading dash gets a zero-width space
+//     in front, which leaves the text looking the same.
+function notificationArgv(glyph, title, body) {
+  var headline = String(title || "")
+  if (headline.charAt(0) === "-") headline = "\u200b" + headline
+  var argv = ["omarchy-notification-send", "-g", String(glyph || "")]
+  var text = String(body || "")
+  if (text !== "") argv.push("--body-text", text)
+  argv.push(headline)
+  return argv
+}
+
+// Whether to send curl's If-None-Match for a scoreboard. A 304 comes back as
+// an empty body, which is only useful when there is already something to keep.
+// After a restart, or after paging the panel to another day, nothing is held
+// for that league yet, and a conditional request would leave it blank for as
+// long as the data stays unchanged.
+function conditionalEtag(bucket, league, etagPath) {
+  return bucket && bucket[league] !== undefined ? String(etagPath || "") : ""
+}
+
 // ------------------------------------------------------------- poll pacing
 
 // Adaptive polling. This is a feature, not plumbing: it is the difference
@@ -1063,6 +1090,7 @@ if (typeof module !== "undefined") {
     barTextFor: barTextFor, barState: barState, fmtScore: fmtScore,
     sortGames: sortGames, compareGames: compareGames,
     diffGames: diffGames, isCloseGame: isCloseGame, notificationFor: notificationFor,
+    notificationArgv: notificationArgv, conditionalEtag: conditionalEtag,
     pollIntervalSec: pollIntervalSec,
     buildRows: buildRows, firstSelectable: firstSelectable, relativeTime: relativeTime,
     matchesFilter: matchesFilter, markGroups: markGroups, isFixtureRow: isFixtureRow,

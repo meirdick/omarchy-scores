@@ -714,6 +714,7 @@ Panel {
         }
 
         Text {
+          textFormat: Text.PlainText
           id: legend
           width: parent.width
           text: root.legendText
@@ -784,6 +785,7 @@ Panel {
       // The count belongs on the heading, not in it: "Live 3" as one string
       // would be indistinguishable from a section actually called that.
       Text {
+        textFormat: Text.PlainText
         id: sectionCount
         anchors.right: parent.right
         anchors.rightMargin: Style.space(6)
@@ -802,6 +804,7 @@ Panel {
     RowBase {
       implicitHeight: noteText.implicitHeight + Style.space(14)
       Text {
+        textFormat: Text.PlainText
         id: noteText
         anchors.left: parent.left
         anchors.right: parent.right
@@ -1034,6 +1037,7 @@ Panel {
               }
 
               Text {
+                textFormat: Text.PlainText
                 id: teamAbbr
                 anchors.left: crest.right
                 anchors.leftMargin: Style.space(9)
@@ -1048,6 +1052,7 @@ Panel {
               }
 
               Text {
+                textFormat: Text.PlainText
                 id: teamName
                 anchors.left: teamAbbr.right
                 anchors.right: scoreText.left
@@ -1063,6 +1068,7 @@ Panel {
               // Winner mark. A caret rather than a colour, so the result is
               // still readable in a monochrome theme or to a colour-blind eye.
               Text {
+                textFormat: Text.PlainText
                 id: wonMark
                 anchors.right: scoreText.left
                 anchors.rightMargin: Style.space(2)
@@ -1075,6 +1081,7 @@ Panel {
               }
 
               Text {
+                textFormat: Text.PlainText
                 id: scoreText
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -1093,6 +1100,7 @@ Panel {
           }
 
           Text {
+            textFormat: Text.PlainText
             width: teamStack.width
             visible: text !== ""
             elide: Text.ElideRight
@@ -1141,6 +1149,7 @@ Panel {
             }
 
             Text {
+              textFormat: Text.PlainText
               anchors.verticalCenter: parent.verticalCenter
               text: row ? row.status : ""
               horizontalAlignment: Text.AlignRight
@@ -1210,6 +1219,7 @@ Panel {
           fontFamily: root.fontFamily
         }
         Text {
+          textFormat: Text.PlainText
           id: leagueLabel
           anchors.left: leagueCrest.right
           anchors.leftMargin: Style.space(10)
@@ -1228,6 +1238,7 @@ Panel {
           font.bold: row && row.followed === true
         }
         Text {
+          textFormat: Text.PlainText
           id: leagueHint
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
@@ -1281,6 +1292,7 @@ Panel {
           spacing: Style.space(4)
 
           Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: eventRow.game ? eventRow.game.name : ""
             elide: Text.ElideRight
@@ -1290,6 +1302,7 @@ Panel {
           }
 
           Text {
+            textFormat: Text.PlainText
             width: parent.width
             visible: text !== ""
             elide: Text.ElideRight
@@ -1317,6 +1330,7 @@ Panel {
               implicitHeight: entrantName.implicitHeight + Style.space(2)
 
               Text {
+                textFormat: Text.PlainText
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 width: Style.space(18)
@@ -1326,6 +1340,7 @@ Panel {
                 font.pixelSize: Style.font.caption
               }
               Text {
+                textFormat: Text.PlainText
                 id: entrantName
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(18)
@@ -1340,6 +1355,7 @@ Panel {
                 font.bold: index === 0 || modelData.followed === true
               }
               Text {
+                textFormat: Text.PlainText
                 id: entrantDetail
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -1368,6 +1384,7 @@ Panel {
             animate: root.opened
           }
           Text {
+            textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: row ? row.status : ""
             color: eventRow.token === "live" ? root.accent : root.dim
@@ -1394,6 +1411,7 @@ Panel {
         implicitHeight: Math.max(simpleLabel.implicitHeight, simpleHint.implicitHeight)
 
         Text {
+          textFormat: Text.PlainText
           id: simpleLabel
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
@@ -1410,6 +1428,7 @@ Panel {
           font.pixelSize: Style.font.body
         }
         Text {
+          textFormat: Text.PlainText
           id: simpleHint
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
@@ -1450,6 +1469,7 @@ Panel {
         implicitHeight: standingName.implicitHeight
 
         Text {
+          textFormat: Text.PlainText
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(26)
@@ -1470,6 +1490,7 @@ Panel {
           fontFamily: root.fontFamily
         }
         Text {
+          textFormat: Text.PlainText
           id: standingName
           anchors.left: standingCrest.right
           anchors.leftMargin: Style.space(8)
@@ -1484,6 +1505,7 @@ Panel {
           font.bold: row && row.rank === 1
         }
         Text {
+          textFormat: Text.PlainText
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           text: row ? (row.record + (row.entry.streak ? "   " + row.entry.streak : "")) : ""
@@ -1500,6 +1522,7 @@ Panel {
     RowBase {
       implicitHeight: playText.implicitHeight + Style.space(10)
       Text {
+        textFormat: Text.PlainText
         id: playText
         anchors.left: parent.left
         anchors.right: parent.right
@@ -1529,6 +1552,7 @@ Panel {
     RowBase {
       implicitHeight: leaderText.implicitHeight + Style.space(10)
       Text {
+        textFormat: Text.PlainText
         id: leaderText
         anchors.left: parent.left
         anchors.right: parent.right
@@ -1569,6 +1593,7 @@ Panel {
               return Math.max(row.game.home.lines.length, row.game.away.lines.length)
             }
             Text {
+              textFormat: Text.PlainText
               required property int index
               width: Style.space(20)
               horizontalAlignment: Text.AlignRight
@@ -1579,6 +1604,7 @@ Panel {
             }
           }
           Text {
+            textFormat: Text.PlainText
             width: Style.space(30)
             horizontalAlignment: Text.AlignRight
             text: "T"
@@ -1594,6 +1620,7 @@ Panel {
             required property var modelData
             spacing: Style.space(6)
             Text {
+              textFormat: Text.PlainText
               width: Style.space(44)
               text: modelData.abbr
               color: root.dim
@@ -1603,6 +1630,7 @@ Panel {
             Repeater {
               model: modelData.lines
               Text {
+                textFormat: Text.PlainText
                 required property var modelData
                 width: Style.space(20)
                 horizontalAlignment: Text.AlignRight
@@ -1613,6 +1641,7 @@ Panel {
               }
             }
             Text {
+              textFormat: Text.PlainText
               width: Style.space(30)
               horizontalAlignment: Text.AlignRight
               text: Model.fmtScore(modelData.score)

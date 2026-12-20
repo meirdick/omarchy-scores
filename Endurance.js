@@ -1,10 +1,14 @@
-// Sports car racing: the FIA WEC (which is where Le Mans lives), the European
-// Le Mans Series, and IMSA.
+// Sports car racing: IMSA.
 //
-// None of them have a free JSON API, and ESPN carries no sports car racing at
-// all. What they do have is Al Kamel Systems, who time all three and publish
-// the official classification for every session as semicolon-delimited CSV.
-// This reads those.
+// IMSA has no free JSON API, and ESPN carries no sports car racing at all.
+// What it does have is Al Kamel Systems, who time it and publish the official
+// classification for every session as semicolon-delimited CSV. This reads
+// those.
+//
+// The WEC, the European Le Mans Series and Le Mans used to be read the same
+// way, from fiawec/elms.alkamelsystems.com. In December 2026 both sites became
+// a sign-in web app with no public file index, so they were removed. A slug
+// that is still followed is simply not polled; see Leagues.RETIRED.
 //
 // The deliberate limitation: this is the last completed session, not live
 // timing. Al Kamel's live app talks DDP over a websocket and every plausible
@@ -13,25 +17,6 @@
 // the official classification is worth more than a live feed that breaks.
 
 var CHAMPIONSHIPS = {
-  wec: {
-    name: "FIA WEC",
-    index: "https://fiawec.alkamelsystems.com/index.php",
-    base: "https://fiawec.alkamelsystems.com/"
-  },
-  elms: {
-    name: "European Le Mans Series",
-    index: "https://elms.alkamelsystems.com/index.php",
-    base: "https://elms.alkamelsystems.com/"
-  },
-  // Le Mans is a round of the WEC, but it is also the race people actually
-  // want, so it gets its own entry pinned to that event instead of following
-  // whatever round is current.
-  lemans: {
-    name: "24 Hours of Le Mans",
-    index: "https://fiawec.alkamelsystems.com/index.php",
-    base: "https://fiawec.alkamelsystems.com/",
-    pinnedEvent: /LE\s*MANS/i
-  },
   imsa: {
     name: "IMSA SportsCar Championship",
     // The bare root, not index.php: index.php answers 302 with a Location that
@@ -55,64 +40,22 @@ function indexUrl(slug) {
   return meta ? meta.index : ""
 }
 
-// The season and event selectors on the results page. Al Kamel writes the
-// attribute as `Value` with a capital V, so the match has to be case
-// insensitive — matching lowercase finds nothing and looks like an empty
-// archive.
-function parseSelectors(text) {
-  var html = String(text || "")
-  function options(field) {
-    var select = new RegExp('<select[^>]*name=["\']' + field + '["\'][^>]*>([\\s\\S]*?)</select>', "i").exec(html)
-    if (!select) return []
-    var out = []
-    var option = /<option[^>]*\svalue\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/option>/gi
-    var found
-    while ((found = option.exec(select[1])) !== null) {
-      out.push({
-        value: found[1],
-        label: String(found[2]).replace(/\s+/g, " ").trim(),
-        selected: /\sselected/i.test(found[0])
-      })
-    }
-    return out
-  }
-  return { seasons: options("season"), events: options("evvent") }
-}
-
-// The URL for one specific event of one season.
-function eventIndexUrl(slug, season, event) {
-  var meta = championship(slug)
-  if (!meta) return ""
-  return meta.index + "?season=" + encodeURIComponent(season) +
-         "&evvent=" + encodeURIComponent(event)
-}
-
-// Which event this championship wants out of the selector. Pinned
-// championships take their own; everything else takes whatever is current.
-function chooseEvent(slug, selectors) {
-  var meta = championship(slug)
-  if (!meta || !meta.pinnedEvent || !selectors) return null
-  var events = selectors.events || []
-  // Latest first: a pinned event should resolve to this season's running of it.
-  for (var i = events.length - 1; i >= 0; i--)
-    if (meta.pinnedEvent.test(events[i].label) || meta.pinnedEvent.test(events[i].value))
-      return events[i]
-  return null
-}
-
-function currentSeason(selectors) {
-  var seasons = selectors && selectors.seasons ? selectors.seasons : []
-  for (var i = 0; i < seasons.length; i++) if (seasons[i].selected) return seasons[i]
-  return seasons.length > 0 ? seasons[seasons.length - 1] : null
-}
-
-function isPinned(slug) {
-  var meta = championship(slug)
-  return !!(meta && meta.pinnedEvent)
-}
-
 function decode(text) {
   try { return decodeURIComponent(String(text)) } catch (e) { return String(text) }
+}
+
+// A result link is scraped from a third-party page and becomes part of a curl
+// argument, so only the shape the site actually publishes is accepted: a
+// relative "Results/….CSV" path of plain characters. No "..", no scheme, and
+// none of curl's glob characters ([ ] { }), which would turn one link into
+// thousands of requests.
+function isSafeHref(raw) {
+  var href = String(raw || "")
+  if (href.length > 400) return false
+  if (href.indexOf("Results/") !== 0 || !/\.CSV$/i.test(href)) return false
+  if (!/^[A-Za-z0-9 _.\/%()+,&'-]+$/.test(href)) return false
+  if (/(^|\/)\.\.(\/|$)/.test(decode(href))) return false
+  return true
 }
 
 // Every result link on the index page, parsed into something sortable.
@@ -127,7 +70,7 @@ function parseIndex(text, slug) {
 
   for (var i = 0; i < lines.length; i++) {
     var raw = lines[i]
-    if (raw.indexOf("Results/") !== 0 || !/\.CSV$/i.test(raw)) continue
+    if (!isSafeHref(raw)) continue
     var path = decode(raw)
     // 03_ is the classification family. 23_Analysis, 26_Weather and
     // 27_Transponder are different documents entirely.
@@ -143,8 +86,8 @@ function parseIndex(text, slug) {
     var sessionMatch = path.match(/\/\d{12}_([^/]+)/)
     var session = sessionMatch ? sessionMatch[1] : ""
 
-    // The hour folder between the session and the file. WEC writes "06_Hour 6",
-    // ELMS writes plain "Hour 1"; read the number wherever it sits.
+    // The hour folder between the session and the file, written either as
+    // "06_Hour 6" or as plain "Hour 1"; read the number wherever it sits.
     var hour = 0
     var hourMatch = path.match(/\/(?:(\d{1,2})_)?Hour\s*(\d+)\//i)
     if (hourMatch) hour = parseInt(hourMatch[2] || hourMatch[1], 10)
@@ -195,11 +138,9 @@ function scoreSession(entry) {
 
 // The one session to show.
 //
-// `expectedEvent` is the event folder the caller asked for, e.g. "03_LE MANS".
-// It matters because the results site is stateful: the same URL serves
-// whichever event was selected last, so a request for Le Mans can come back
-// holding São Paulo. Filtering by the folder name means a wrong page yields
-// nothing rather than the wrong race.
+// `expectedEvent`, when given, is an event folder name such as "01_DAYTONA".
+// Only sessions under that folder are considered, so a page that describes a
+// different event yields nothing rather than the wrong race.
 //
 // Sorted by when a session ran, so a stale race from an earlier event can
 // never outrank the current weekend.
@@ -229,8 +170,19 @@ function pickLatest(sessions, expectedEvent) {
 
 function classificationUrl(slug, entry) {
   var meta = championship(slug)
-  if (!meta || !entry) return ""
+  if (!meta || !entry || !isSafeHref(entry.href)) return ""
   return meta.base + entry.href
+}
+
+// True when a response body is a classification at all. The results hosts
+// answer a missing file with a 200 HTML page, which parses to no rows and
+// would otherwise show as a finished race with nobody in it.
+function looksLikeClassification(text) {
+  var raw = String(text || "")
+  if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1)
+  raw = raw.replace(/^\s+/, "")
+  if (raw.charAt(0) === "<") return false
+  return parseClassification(raw).length > 0
 }
 
 // Header-driven, because the columns differ by championship and by session
@@ -307,7 +259,7 @@ function parseClassification(text) {
 // order, not two sides with a score.
 function toGame(slug, entry, rows, nowMs, followedNumbers) {
   var meta = championship(slug)
-  if (!meta || !entry) return null
+  if (!meta || !entry || !rows || rows.length === 0) return null
 
   var leaders = []
   for (var i = 0; i < rows.length && i < 3; i++) {
@@ -449,8 +401,8 @@ if (typeof module !== "undefined") {
     indexUrl: indexUrl, parseIndex: parseIndex, pickLatest: pickLatest,
     classificationUrl: classificationUrl, parseClassification: parseClassification,
     toGame: toGame, cleanEventName: cleanEventName, stampToMs: stampToMs,
-    parseSelectors: parseSelectors, eventIndexUrl: eventIndexUrl,
-    chooseEvent: chooseEvent, currentSeason: currentSeason, isPinned: isPinned,
+    isSafeHref: isSafeHref,
+    looksLikeClassification: looksLikeClassification,
     scoreSession: scoreSession, prettySession: prettySession, surname: surname
   }
 }

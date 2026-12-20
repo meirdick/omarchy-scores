@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mdick.scores",
   "name": "Scores",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "meirdick",
   "license": "MIT",
   "description": "Live sports scores in the Omarchy bar: follow teams across the US majors, college and world soccer, with a keyboard-driven scoreboard, standings and optional alerts.",
@@ -26,8 +26,6 @@
       "nhl",
       "soccer",
       "f1",
-      "lemans",
-      "wec",
       "imsa"
     ],
     "allowMultiple": false,
@@ -199,7 +197,7 @@
         "key": "espnHost",
         "type": "string",
         "label": "ESPN host override",
-        "description": "Escape hatch for the day ESPN moves. Empty means https://site.web.api.espn.com. Do not point this at a host that requires a browser User-Agent.",
+        "description": "Escape hatch for the day ESPN moves. Empty means https://site.web.api.espn.com. Must be an https:// host. Do not point this at a host that requires a browser User-Agent.",
         "defaultValue": ""
       }
     ]

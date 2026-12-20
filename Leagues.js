@@ -38,13 +38,9 @@ var CATALOG = {
   "nascar-2": { name: "NASCAR Xfinity", group: "Racing", espn: "racing/nascar-secondary", individual: true },
   "nascar-3": { name: "NASCAR Trucks", group: "Racing", espn: "racing/nascar-truck", individual: true },
 
-  // ---- Sports car racing, including Le Mans. Not on ESPN at all; served by
-  // Al Kamel's official classifications. Results only, never live — see
-  // Endurance.js.
-  "wec":  { name: "FIA WEC",   group: "Racing", espn: "", individual: true, endurance: true },
-  "elms": { name: "Le Mans Series", group: "Racing", espn: "", individual: true, endurance: true },
+  // ---- Sports car racing. Not on ESPN at all; served by Al Kamel's official
+  // classifications. Results only, never live — see Endurance.js.
   "imsa": { name: "IMSA",      group: "Racing", espn: "", individual: true, endurance: true },
-  "lemans": { name: "24 Hours of Le Mans", group: "Racing", espn: "", individual: true, endurance: true },
 
   // ---- Individual sports. No teams to follow, so these are browse-only.
   "ufc": { name: "UFC", group: "Other", espn: "mma/ufc", individual: true },
@@ -59,9 +55,18 @@ var CATALOG = {
 var BROWSE_ORDER = [
   "nfl", "ncaaf", "nba", "wnba", "ncaam", "mlb", "nhl",
   "eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "ucl", "uel", "mls", "wc",
-  "f1", "indycar", "nascar", "nascar-2", "nascar-3", "lemans", "wec", "elms", "imsa",
+  "f1", "indycar", "nascar", "nascar-2", "nascar-3", "imsa",
   "ufc", "pga", "atp"
 ];
+
+// Leagues this plugin used to carry and no longer can. They resolve to nothing,
+// so a follow left over in shell.json is never polled and raises no error, but
+// the follow list still names them properly so they can be unfollowed.
+var RETIRED = {
+  "wec": "FIA WEC (no longer available)",
+  "elms": "Le Mans Series (no longer available)",
+  "lemans": "24 Hours of Le Mans (no longer available)"
+};
 
 // ESPN publishes ~216 soccer competitions and a comparable tail elsewhere.
 // Rather than enumerate them, any slug this file does not know is passed
@@ -107,7 +112,9 @@ function shortLabel(slug) {
 
 function displayName(slug) {
   var league = resolve(slug)
-  return league ? league.name : String(slug || "")
+  if (league) return league.name
+  var id = String(slug || "")
+  return RETIRED.hasOwnProperty(id) ? RETIRED[id] : id
 }
 
 function group(slug) {
@@ -160,6 +167,7 @@ function browseList() {
 if (typeof module !== "undefined") {
   module.exports = {
     CATALOG: CATALOG,
+    RETIRED: RETIRED,
     BROWSE_ORDER: BROWSE_ORDER,
     resolve: resolve,
     displayName: displayName,

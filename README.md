@@ -6,7 +6,7 @@ it with today's card, league scoreboards, standings and per-game detail.
 
 Built for Omarchy 4 (`shell/plugins`, `manifest.json`, `~/.config/omarchy/plugins/`).
 
-![Today's card: a followed club, and the Le Mans result with a followed car](preview.png)
+![Today's card: a followed club, and a sports car race result with a followed car](preview.png)
 
 <p align="center">
   <img src="docs/leagues.png" width="45%" alt="Browsing leagues, each with its own mark">
@@ -236,9 +236,8 @@ Racing, golf, tennis and MMA are events with a field rather than two-sided
 games, so they render as the event plus the top of the leaderboard — "FedEx St.
 Jude Championship · S. Scheffler −17" — instead of a scoreline.
 
-Endurance racing — the WEC (and so Le Mans), the European Le Mans Series and
-IMSA — comes from a different source, because ESPN carries no sports car
-racing at all. See [Endurance racing](#endurance-racing).
+Sports car racing — IMSA — comes from a different source, because ESPN
+carries no sports car racing at all. See [Endurance racing](#endurance-racing).
 
 Anything else ESPN carries works too, without waiting for a release: a
 `sport/league` path is passed through verbatim, and a bare `ned.1`-shaped slug
@@ -251,21 +250,18 @@ omarchy bar set mdick.scores followedLeagues "mlb, eng.1, ned.1, rugby/270557"
 
 ## Endurance racing
 
-`wec`, `elms` and `imsa` cover the FIA World Endurance Championship — which is
-where Le Mans lives — the European Le Mans Series, and IMSA. Follow them like
-any other league:
+`imsa` covers the IMSA SportsCar Championship. Follow it like any other league:
 
 ```bash
-omarchy-shell mdick.scores followLeague wec
+omarchy-shell mdick.scores followLeague imsa
 ```
 
 **These are results, not live timing, and that is deliberate.** No free JSON
 API exists for sports car racing: ESPN carries five racing series and none of
 them are sports cars, and TheSportsDB's free key now answers with five soccer
-leagues and nothing else. What does exist is Al Kamel Systems, who time all
-three championships and publish the official classification of every session as
-CSV. This reads those, so you get the last completed session — after Le Mans,
-the Le Mans result.
+leagues and nothing else. What does exist is Al Kamel Systems, who time IMSA
+and publish the official classification of every session as CSV. This reads
+those, so you get the last completed session.
 
 Al Kamel's live timing is a Meteor application speaking DDP over a websocket.
 Every plausible JSON path returns the application shell rather than data, so
@@ -274,42 +270,38 @@ change without warning. A finished race read from the official classification
 is worth more than a live feed that breaks mid-season.
 
 Follow a specific car by its number and it is shown wherever it finished,
-alongside the podium — because 32nd overall is still the result you opened the
-panel for:
+alongside the podium:
 
 ```bash
-omarchy-shell mdick.scores followLeague lemans
-omarchy-shell mdick.scores follow lemans 24
+omarchy-shell mdick.scores follow imsa 31
 ```
 
 A followed entry is named by its number and its driver rather than its team,
 and carries its **class** position. Sports car racing runs several classes at
-once — at Le Mans, Hypercar, LMP2 and LMGT3 — and they are not racing each
-other. An LMP2 car finishing 32nd overall is 32nd behind a faster class it was
-never in; `LMP2 P18/19` is the result that means something.
+once, and they are not racing each other. A GTD car finishing 32nd overall is
+32nd behind faster classes it was never in; `GTD P4/18` is the result that
+means something.
 
-Discovery is the fragile part, and it is deliberately done once. The results
-site keeps the selected event in a PHP session shared by every visitor — the
-same `PHPSESSID` comes back for everyone — so which event a page describes is
-global state that any other visitor can change, and asking for a past round can
-return somebody else's race. The classification CSV it points at, though, is a
-static file: byte-identical on every request and unaffected by that state. So
-what discovery finds is written to `~/.cache/omarchy/mdick.scores/endurance.json`
-and used directly from then on, and a page describing the wrong event is
-rejected rather than displayed.
+**The WEC, the European Le Mans Series and Le Mans were removed in 1.8.0.** In
+December 2026 their results sites (`fiawec.alkamelsystems.com`,
+`elms.alkamelsystems.com`) became a sign-in web app that answers every path
+with the same HTML page, so there is no public classification to read. A
+`wec`, `elms` or `lemans` follow left in `shell.json` is not polled and raises
+no error; the follow list shows it as "no longer available" so you can
+unfollow it. The old `~/.cache/omarchy/mdick.scores/endurance.json` is no
+longer read and can be deleted.
 
-Two more things worth knowing if you touch this code:
+Three more things worth knowing if you touch this code:
 
-- The columns differ by championship *and* by session. A WEC race publishes
-  `POSITION;NUMBER;TEAM;DRIVER_1..4;VEHICLE`, a WEC practice publishes
-  `POS;NUMBER;LAP;TIME;…`, and IMSA publishes
-  `POSITION;NUMBER;STATUS;LAPS;TOTAL_TIME;GAP_FIRST;…`. The parser reads by
-  column name for that reason. The files are UTF-8 with a BOM, which otherwise
-  becomes part of the first column name and makes every lookup miss.
-- A WEC race is published as one classification per hour, so the last hour is
-  the finishing order. `results.imsa.com` answers every file with a 302 whose
-  `Location` is missing the slash between host and path, so the corrected host
-  is requested directly.
+- The parser reads the CSV by column name, because the columns differ by
+  session. The files are UTF-8 with a BOM, which otherwise becomes part of the
+  first column name and makes every lookup miss.
+- `results.imsa.com` answers every file with a 302 whose `Location` is missing
+  the slash between host and path, so the corrected host is requested directly.
+- A result link is scraped from a third-party page, so only a plain
+  `Results/….CSV` path is accepted, and a body that is not a classification
+  (the hosts answer a missing file with a 200 HTML page) is reported as an
+  error rather than shown as an empty race.
 
 ## Where the data comes from
 
@@ -360,6 +352,22 @@ sets no User-Agent at all, deliberately. Leave it alone.
 Requests always send `--compressed`: it takes the MLB scoreboard from 214 KB to
 20 KB, which is what makes a 25-second poll reasonable.
 
+### What the feeds are trusted with
+
+The widget runs unsandboxed inside the desktop shell, so nothing a feed says is
+acted on as-is:
+
+- curl runs with `-g` (no URL globbing), `--proto =https`, `--proto-redir =https`
+  and `--max-filesize 8M`. An `espnHost` override must therefore be `https://`.
+- A game's link is opened only if it is `https://` on espn.com, mlb.com,
+  nhl.com, imsa.com or alkamelcloud.com (see `Urls.js`). Anything else is not
+  passed to the browser.
+- Logos load only from ESPN's, the NHL's and MLB's CDNs. Anything else shows
+  the monogram.
+- All feed text is drawn as plain text, never as rich text, so a team name
+  cannot load a remote image or inject markup.
+- Alerts send their body with `--body-text`, as plain text.
+
 ## Settings
 
 Set with `omarchy bar set mdick.scores <key> <value>`, or by hand in the
@@ -387,7 +395,7 @@ strings must not have it.
 | `closeMargin` | `1` | score gap that counts as close; ~6 for football |
 | `closeClockSec` | `300` | clock below which a close game qualifies |
 | `providerChain` | `""` | JSON, per league |
-| `espnHost` | `""` | host override; see the warning above |
+| `espnHost` | `""` | `https://` host override; see the warning above |
 
 ## IPC
 
@@ -417,13 +425,14 @@ Service.qml      polling, the fetch pool, diffing, notifications
 Providers.js     ESPN / MLB / NHL adapters -> one normalized Game
 Model.js         formatting, sorting, row building, the diff
 Leagues.js       canonical slug <-> each provider's own
-Endurance.js     Al Kamel classification CSVs for the WEC, ELMS and IMSA
+Endurance.js     Al Kamel classification CSVs for IMSA
+Urls.js          which feed links may open in the browser or load as a logo
 Indicators.qml   live / upcoming / final / delayed marks
 TeamCrest.qml    club badge, with a monogram when there is no logo
 ScoresMark.qml   the plugin's own mark, a pitch drawn from primitives
 ```
 
-The three `.js` files are pure functions with a `module.exports` tail, so they
+The `.js` files are pure functions with a `module.exports` tail, so they
 run under plain `node` with no compositor:
 
 ```bash
@@ -431,6 +440,7 @@ node test/providers.test.js    # parsing, across five leagues and both summary s
 node test/fallbacks.test.js    # MLB and NHL fallbacks, cross-checked against ESPN
 node test/model.test.js        # formatting, diffing, pacing, row building
 node test/endurance.test.js    # index parsing and classification CSVs
+node test/security.test.js     # links, logos, alerts and retired leagues
 ```
 
 `fixtures/` holds real captured responses covering scheduled, live, delayed and
