@@ -271,9 +271,8 @@ Item {
       if (slots[i].url !== "") continue
       var url = root._crestQueue.shift()
       var name = etagPathFor(url).split("/").pop().replace(/\.etag$/, "")
-      var type = /\.svg($|\?)/i.test(url) ? ".svg" : ".png"
       slots[i].url = url
-      slots[i].command = ["bash", root.scriptPath("crest.sh"), url, root.cacheDir + "/crests/" + name + type]
+      slots[i].command = ["bash", root.scriptPath("crest.sh"), url, root.cacheDir + "/crests/" + name + ".png"]
       slots[i].running = true
     }
   }

@@ -10,17 +10,18 @@
 set -u
 limit=1048576
 
-# PNG and JPEG by their first bytes. SVG only if nothing in it can reach out to
-# another file or address.
+# PNG only: one image, self-contained, and its size is in the header. A file
+# must be within the byte limit and at most 1024 px on each side.
+side=1024
 acceptable() {
-  local head
-  head=$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')
-  case "$head" in
-    89504e47 | ffd8ff*) return 0 ;;
-  esac
-  grep -qi '<svg' "$1" || return 1
-  ! tr '\n\t' '  ' <"$1" | grep -qiE \
-    '<!DOCTYPE|<!ENTITY|<(image|script|foreignObject)\b|@import|href *= *["'\''] *[^#"'\'' ]|url\( *["'\'']? *[^#"'\'' )]|&#'
+  local header width height
+  [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %s "$1")" -le "$limit" ] || return 1
+  header=$(head -c 24 "$1" | od -An -v -tx1 | tr -d ' \n')
+  # Signature, then the IHDR chunk (13 bytes) with width and height.
+  [ "${header:0:32}" = 89504e470d0a1a0a0000000d49484452 ] && [ ${#header} -eq 48 ] || return 1
+  width=$((16#${header:32:8}))
+  height=$((16#${header:40:8}))
+  [ "$width" -ge 1 ] && [ "$width" -le "$side" ] && [ "$height" -ge 1 ] && [ "$height" -le "$side" ]
 }
 
 if [ "$1" = check ]; then
@@ -29,10 +30,12 @@ if [ "$1" = check ]; then
 fi
 
 url=$1 dest=$2
-if [ -s "$dest" ]; then
+# A cached file gets the same checks as a new one.
+if acceptable "$dest"; then
   echo "$dest"
   exit 0
 fi
+rm -f -- "$dest"
 mkdir -p "$(dirname "$dest")" || exit 1
 tmp=$(mktemp "$dest.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT

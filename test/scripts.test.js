@@ -14,13 +14,28 @@ function accepts(content) {
   fs.writeFileSync(file, content)
   return cp.spawnSync("bash", [path.join(root, "crest.sh"), "check", file]).status === 0
 }
-check("png", accepts(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10])))
-check("plain svg", accepts('<svg><defs><g id="a"/></defs><use href="#a" fill="url(#b)"/></svg>'))
-check("html", !accepts("<html></html>"))
-check("svg with a file image", !accepts('<svg><image xlink:href="/etc/x.png"/></svg>'))
-check("svg with a remote ref", !accepts('<svg><use\nhref="http://x/y.svg#a"/></svg>'))
-check("svg with a css url", !accepts("<svg><style>a{fill:url(http://x)}</style></svg>"))
-check("svg with an entity", !accepts('<!DOCTYPE svg><svg/>'))
+function png(width, height, extra) {
+  var b = Buffer.alloc(24 + (extra || 0))
+  Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(b)
+  b.writeUInt32BE(width, 16)
+  b.writeUInt32BE(height, 20)
+  return b
+}
+check("png", accepts(png(500, 500)))
+check("png at the limit", accepts(png(1024, 1024)))
+check("too wide", !accepts(png(1025, 10)))
+check("too tall", !accepts(png(10, 100000)))
+check("zero size", !accepts(png(0, 10)))
+check("too many bytes", !accepts(png(10, 10, 1048576)))
+check("signature only", !accepts(png(10, 10).subarray(0, 8)))
+check("jpeg", !accepts(Buffer.from([0xff, 0xd8, 0xff, 0xe0])))
+check("svg", !accepts("<svg/>"))
+
+// A cached file that fails is removed, not returned. The URL is unreachable.
+var cached = path.join(dir, "cached.png")
+fs.writeFileSync(cached, png(5000, 5000))
+var res = cp.spawnSync("bash", [path.join(root, "crest.sh"), "https://127.0.0.1:1/x.png", cached])
+check("bad cache is refused", res.status !== 0 && String(res.stdout) === "" && !fs.existsSync(cached))
 
 // fetch.sh with a stand-in curl that writes more than the limit.
 var bin = path.join(dir, "curl")
